@@ -1,0 +1,22 @@
+{
+  "network": "stellar-testnet",
+  "horizon": "https://horizon-testnet.stellar.org",
+  "accounts": {
+    "client": "GCKVQFUUZZSLWRNMZW4RFPEAWDKM2QUMLSUJJ4BH5FSFP6JC7XNC3HFA",
+    "worker": "GAKJGPUI3JDKM4KMPD4MCN2KJDQYDI46FQJAASW4AA4ACO7QSNBGLM4Q",
+    "arbiter": "GAO2YYMSGT2YAAXCGHFQBEVUUEISR4IMXHT7ZHJ3ZC26QRCUFBS523QE",
+    "escrow_2of3": "GACQPCQ3CNNJTQWEZFSNWEFVPJALN634X46UFVYK6YL4WVSIW452SBRS"
+  },
+  "transactions": {
+    "create_escrow": "17bccff1ad09ed6ddd7d2b293c0e2ae71dd2a5efbd3215886feb562a506301a6",
+    "lock_multisig_2of3": "89119713a1525c7148f26ba51509ebe8444c5e05c4a86efdcdb2fb3dc1a37b80",
+    "deposit_25_xlm": "231fee102f6905ddbdf6bf2f63a35045fef600b4e1a8d3be0630e6687435ba01",
+    "release_80_xlm_to_worker": "0d26cc599dd4d6bc5495a841e2279599d3cf7a2ea5a12ed9b8a969ef90a73b3a"
+  },
+  "explorer": {
+    "create_escrow": "https://stellar.expert/explorer/testnet/tx/17bccff1ad09ed6ddd7d2b293c0e2ae71dd2a5efbd3215886feb562a506301a6",
+    "lock_multisig_2of3": "https://stellar.expert/explorer/testnet/tx/89119713a1525c7148f26ba51509ebe8444c5e05c4a86efdcdb2fb3dc1a37b80",
+    "deposit_25_xlm": "https://stellar.expert/explorer/testnet/tx/231fee102f6905ddbdf6bf2f63a35045fef600b4e1a8d3be0630e6687435ba01",
+    "release_80_xlm_to_worker": "https://stellar.expert/explorer/testnet/tx/0d26cc599dd4d6bc5495a841e2279599d3cf7a2ea5a12ed9b8a969ef90a73b3a"
+  }
+}

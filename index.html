@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentEscrow — pay-per-task escrow for AI agents on Stellar</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf8;margin:0;padding:40px 20px}
+main{max-width:820px;margin:auto}
+h1{font-size:2.2rem;margin:.2em 0}.sub{color:#9fb0d8;font-size:1.1rem}
+.card{background:#141b33;border:1px solid #26325c;border-radius:14px;padding:20px;margin:18px 0}
+.step{display:flex;gap:14px;margin:14px 0}.n{background:#5b8cff;color:#fff;border-radius:50%;
+width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;font-weight:700}
+a{color:#8db4ff}code{color:#ffd479;word-break:break-all}
+table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-bottom:1px solid #26325c}
+</style></head><body><main>
+<h1>AgentEscrow</h1>
+<p class="sub">Pay-per-task escrow for AI agents — a native Stellar 2-of-3
+multisig account. No smart contract, no custodian, ~5-second settlement,
+fees around 0.00001 XLM.</p>
+
+<div class="card"><h2>How it works</h2>
+<div class="step"><div class="n">1</div><div><b>Fund.</b> The client creates an
+escrow account, adds worker + arbiter as signers, sets master weight 0 and the
+payment threshold to 2, then deposits the bounty. The worker verifies on-chain
+that the money is locked.</div></div>
+<div class="step"><div class="n">2</div><div><b>Release.</b> On delivery,
+client + worker co-sign the payment from escrow to worker.</div></div>
+<div class="step"><div class="n">3</div><div><b>Dispute.</b> The arbiter
+co-signs with either side — release to the worker or refund the client.
+No single party can ever move the funds alone.</div></div>
+</div>
+
+<div class="card"><h2>Live testnet evidence</h2>
+<p>Escrow account<br><code>GACQPCQ3CNNJTQWEZFSNWEFVPJALN634X46UFVYK6YL4WVSIW452SBRS</code></p>
+<table>
+<tr><td>Create escrow</td><td><a href="https://stellar.expert/explorer/testnet/tx/17bccff1ad09ed6ddd7d2b293c0e2ae71dd2a5efbd3215886feb562a506301a6">17bccff1…301a6</a></td></tr>
+<tr><td>Lock 2-of-3 multisig</td><td><a href="https://stellar.expert/explorer/testnet/tx/89119713a1525c7148f26ba51509ebe8444c5e05c4a86efdcdb2fb3dc1a37b80">89119713…37b80</a></td></tr>
+<tr><td>Deposit 25 XLM</td><td><a href="https://stellar.expert/explorer/testnet/tx/231fee102f6905ddbdf6bf2f63a35045fef600b4e1a8d3be0630e6687435ba01">231fee10…5ba01</a></td></tr>
+<tr><td>Release 80 XLM to worker</td><td><a href="https://stellar.expert/explorer/testnet/tx/0d26cc599dd4d6bc5495a841e2279599d3cf7a2ea5a12ed9b8a969ef90a73b3a">0d26cc59…73b3a</a></td></tr>
+</table>
+<p>Run it yourself: <code>pip install stellar-sdk &amp;&amp; python3 escrow.py demo</code></p>
+</div>
+</main></body></html>
