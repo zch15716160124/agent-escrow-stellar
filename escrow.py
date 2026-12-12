@@ -11,7 +11,13 @@ native Stellar 2-of-3 multisig escrow account:
 
   * Client funds the escrow -> worker can verify the money is locked.
   * Happy path:  client + worker sign the release payment.
-  * Dispute:     arbiter + either party sign (refund or release).
+  * Dispute:     release always requires the client's signature
+                 (client + worker, or client + arbiter), so worker +
+                 arbiter can never force-pay without client consent.
+                 Refund requires the arbiter plus either party
+                 (arbiter + client, or arbiter + worker).
+  * Safety:      release/refund amounts are checked against the escrow's
+                 available balance (minus account reserve) before signing.
   * No single party can move the funds alone. No smart contract needed:
     Stellar multisig + thresholds are protocol-native, fees are ~0.00001 XLM
     and settlement is ~5 seconds.
@@ -26,6 +32,7 @@ Usage:
 """
 import json
 import sys
+from decimal import Decimal, InvalidOperation
 import time
 import urllib.request
 
@@ -74,7 +81,9 @@ def builder(source_pub: str, memo: str | None = None) -> TransactionBuilder:
     account = server.load_account(source_pub)
     b = TransactionBuilder(account, PASSPHRASE, base_fee=1000)
     if memo:
-        b.add_text_memo(memo[:28])
+        if len(memo.encode()) > 28:
+            raise ValueError(f"text memo exceeds 28 bytes: {memo!r}")
+        b.add_text_memo(memo)
     return b
 
 
@@ -107,11 +116,76 @@ def deposit(client: Keypair, escrow_pub: str, amount_xlm: str, task_id: str) -> 
     return submit(tx, client)
 
 
+BASE_RESERVE_XLM = Decimal("0.5")  # current Stellar base reserve
+FEE_BUFFER_XLM = Decimal("0.01")
+
+
+def available_balance(public_key: str) -> Decimal:
+    """Native balance minus account reserve and a fee buffer."""
+    acct = server.accounts().account_id(public_key).call()
+    bal = next(Decimal(b["balance"]) for b in acct["balances"]
+               if b["asset_type"] == "native")
+    reserve = BASE_RESERVE_XLM * (2 + acct.get("subentry_count", 0))
+    return bal - reserve - FEE_BUFFER_XLM
+
+
+def _check_amount(escrow_pub: str, amount_xlm: str) -> None:
+    try:
+        amount = Decimal(amount_xlm)
+    except InvalidOperation:
+        raise ValueError(f"invalid amount: {amount_xlm!r}")
+    if amount <= 0:
+        raise ValueError("amount must be positive")
+    avail = available_balance(escrow_pub)
+    if amount > avail:
+        raise ValueError(
+            f"amount {amount} XLM exceeds escrow available balance {avail} XLM")
+
+
+def _check_signers(signers, required_pub, allowed_pubs, what):
+    pubs = [s.public_key for s in signers]
+    if len(set(pubs)) != 2:
+        raise ValueError(f"{what} needs exactly 2 distinct signers")
+    if required_pub not in pubs:
+        raise ValueError(f"{what} must include the required signer's signature")
+    if not set(pubs) <= set(allowed_pubs):
+        raise ValueError(f"{what} signer is not a party to this escrow")
+
+
 def release(escrow_pub: str, worker_pub: str, amount_xlm: str,
-            task_id: str, signer_a: Keypair, signer_b: Keypair) -> str:
-    """Release escrowed funds to the worker. Requires any 2 of the 3 signers."""
+            task_id: str, client_pub: str, arbiter_pub: str,
+            signer_a: Keypair, signer_b: Keypair) -> str:
+    """Release escrowed funds to the worker.
+
+    The client's signature is mandatory (client + worker on the happy
+    path, client + arbiter in a dispute), so worker + arbiter can never
+    force-pay without client consent. Amount is checked against the
+    escrow's available balance before signing.
+    """
+    _check_signers((signer_a, signer_b), client_pub,
+                   (client_pub, worker_pub, arbiter_pub), "release")
+    _check_amount(escrow_pub, amount_xlm)
     tx = (builder(escrow_pub, f"escrow:release:{task_id}")
           .append_payment_op(worker_pub, Asset.native(), amount_xlm)
+          .set_timeout(60).build())
+    return submit(tx, signer_a, signer_b)
+
+
+def refund(escrow_pub: str, client_pub: str, amount_xlm: str,
+           task_id: str, worker_pub: str, arbiter_pub: str,
+           signer_a: Keypair, signer_b: Keypair) -> str:
+    """Refund escrowed funds to the client.
+
+    The arbiter's signature is mandatory (arbiter + client normally, or
+    arbiter + worker if the worker concedes), so neither party can pull
+    a refund unilaterally. Amount is checked against the escrow's
+    available balance before signing.
+    """
+    _check_signers((signer_a, signer_b), arbiter_pub,
+                   (client_pub, worker_pub, arbiter_pub), "refund")
+    _check_amount(escrow_pub, amount_xlm)
+    tx = (builder(escrow_pub, f"escrow:refund:{task_id}")
+          .append_payment_op(client_pub, Asset.native(), amount_xlm)
           .set_timeout(60).build())
     return submit(tx, signer_a, signer_b)
 
@@ -140,8 +214,31 @@ def demo() -> dict:
     dep_h = deposit(client, escrow.public_key, "25", task_id)
     print(f"  deposit tx {dep_h}  escrow balance {balance(escrow.public_key)} XLM")
 
+    # Negative tests (must be rejected before anything is signed/submitted)
+    for label, fn in [
+        ("over-amount release rejected",
+         lambda: release(escrow.public_key, worker.public_key, "100000",
+                         task_id, client.public_key, arbiter.public_key,
+                         client, worker)),
+        ("release without client signature rejected",
+         lambda: release(escrow.public_key, worker.public_key, "80",
+                         task_id, client.public_key, arbiter.public_key,
+                         worker, arbiter)),
+        ("refund without arbiter signature rejected",
+         lambda: refund(escrow.public_key, client.public_key, "10",
+                        task_id, worker.public_key, arbiter.public_key,
+                        client, worker)),
+    ]:
+        try:
+            fn()
+        except ValueError as e:
+            print(f"  PASS {label}: {e}")
+        else:
+            raise AssertionError(f"FAIL {label}: was not rejected")
+
     worker_before = balance(worker.public_key)
     rel_h = release(escrow.public_key, worker.public_key, "80", task_id,
+                    client.public_key, arbiter.public_key,
                     client, worker)  # happy path: client + worker co-sign
     print(f"  release tx {rel_h}")
     print(f"worker balance {worker_before} -> {balance(worker.public_key)} XLM")
